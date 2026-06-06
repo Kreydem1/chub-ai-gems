@@ -35,6 +35,10 @@ $$\text{smoothed depth} = \frac{\text{messages} + C \times \text{prior}}{\text{c
   - 🌟 Rainbow — multiple signals firing at once
 - **Showcase Carousel** — rotating featured categories (RPG, Fantasy, Romance, etc.) with seasonal holiday themes
 - **Tag Cloud Background** — clickable tag cloud built from search results
+- **Topics Filter** — filter by topic tags with AND/OR logic (native Chub API support)
+- **Tag Filter** — optional time window to only show cards released/updated within N days
+- **NSFL Toggle** — enable NSFL content when authenticated
+- **API Token Input** — password field to enter your Chub API key, with step-by-step F12 helper for Chrome
 - **Smart Caching** — search results cached 60 min, showcase cached 24h
 - **Production Ready** — rate limiting, input validation, security headers, WSGI server
 
@@ -79,6 +83,10 @@ python chub_search_tool.py
 | **Min Chat** | 10 | Minimum chat count |
 | **Min Msg** | 50 | Minimum message count |
 | **NSFW** | ✅ | Include NSFW cards |
+| **Days** | off | Only show cards from last N days |
+| **Topics** | blank | Comma-separated topic tags (☑ OR for any-match) |
+| **NSFL** | off | Enable NSFL content (needs API token) |
+| **API Token** | blank | Your Chub Bearer token for NSFL access |
 
 - Click the **💎 Chub AI Gems** title to reset to defaults
 - Click a **showcase category label** to search that topic
