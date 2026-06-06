@@ -12,25 +12,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from flask import Flask, render_template_string, request, jsonify
 from datetime import datetime, timezone
 
-# ─── Auth: load Chub API token from .env ───
-CHUB_AUTH_TOKEN = ""
-_env_path = os.path.join(os.path.dirname(__file__), '.env')
-if os.path.exists(_env_path):
-    for _line in open(_env_path):
-        _line = _line.strip()
-        if _line.startswith('CHUB_AUTH_TOKEN='):
-            CHUB_AUTH_TOKEN = _line.split('=', 1)[1].strip('"\'')
-            break
 
-def get_headers():
-    """Build request headers with optional auth token."""
+def get_headers(token=None):
+    """Build request headers with optional user-provided auth token."""
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
                       'AppleWebKit/537.36 (KHTML, like Gecko) '
                       'Chrome/119.0.0.0 Safari/537.36'
     }
-    if CHUB_AUTH_TOKEN:
-        headers['Authorization'] = f'Bearer {CHUB_AUTH_TOKEN}'
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
     return headers
 
 def get_seasonal_topic():
@@ -158,7 +149,7 @@ def calculate_gem_scores(cards):
     return cards
 
 
-def fetch_chub_page(query, api_page, sort_by, nsfw, nsfl, topics_str, inclusive_or, headers, max_days_ago=None):
+def fetch_chub_page(query, api_page, sort_by, nsfw, nsfl, topics_str, inclusive_or, max_days_ago=None, token=None):
     url = "https://api.chub.ai/search"
     params = {
         'first': API_PER_PAGE,
@@ -177,7 +168,7 @@ def fetch_chub_page(query, api_page, sort_by, nsfw, nsfl, topics_str, inclusive_
     if max_days_ago is not None and max_days_ago > 0:
         params['max_days_ago'] = str(max_days_ago)
     try:
-        r = requests.get(url, params=params, headers=headers, timeout=15)
+        r = requests.get(url, params=params, headers=get_headers(token), timeout=15)
         if r.status_code != 200:
             return []
         data = r.json()
@@ -186,7 +177,7 @@ def fetch_chub_page(query, api_page, sort_by, nsfw, nsfl, topics_str, inclusive_
         return []
 
 
-def fetch_showcase_topic(topic_query, nsfl, headers):
+def fetch_showcase_topic(topic_query, nsfl, token=None):
     """Fetch a small set of cards for a showcase topic, score them, return top N."""
     url = "https://api.chub.ai/search"
     params = {
@@ -200,7 +191,7 @@ def fetch_showcase_topic(topic_query, nsfl, headers):
         'nsfl': 'true' if nsfl else 'false'
     }
     try:
-        r = requests.get(url, params=params, headers=headers, timeout=10)
+        r = requests.get(url, params=params, headers=get_headers(token), timeout=10)
         if r.status_code != 200:
             return []
         data = r.json()
@@ -239,7 +230,7 @@ def fetch_showcase_topic(topic_query, nsfl, headers):
         return []
 
 
-def get_showcase_data(nsfl=True):
+def get_showcase_data(nsfl=True, token=None):
     """Return showcase data, using cache if fresh."""
     global _showcase_cache
     now = time.time()
@@ -247,12 +238,10 @@ def get_showcase_data(nsfl=True):
     if cached and (now - cached['ts']) < SHOWCASE_CACHE_TTL:
         return cached['data']
 
-    headers = get_headers()
-
     result = []
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = {
-            executor.submit(fetch_showcase_topic, t['query'], nsfl, headers): t
+            executor.submit(fetch_showcase_topic, t['query'], nsfl, token): t
             for t in SHOWCASE_TOPICS
         }
         for future in as_completed(futures):
@@ -796,8 +785,36 @@ HTML_TEMPLATE = """
                                                     OR
                                                 </label>
                                             </div>
-                                        </form>
-        </div>
+                                                                                    </form>
+                                                                                    <!-- API Token row: third row inside the same search panel -->
+                                                                                    <div class="flex flex-wrap items-end gap-2.5 mt-2 pt-2 border-t border-gray-800/50">
+                                                                                        <div class="flex-1 min-w-[200px]">
+                                                                                            <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">API Token <span class="text-gray-600 font-normal normal-case">(optional — enables NSFL)</span></label>
+                                                                                            <div class="relative">
+                                                                                                <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-gray-500">
+                                                                                                    <i class="fa-solid fa-lock text-xs"></i>
+                                                                                                </span>
+                                                                                                <input type="password" id="token-input" placeholder="Ch-Api-Key"
+                                                                                                                                                                                                                                                                                                    class="w-full bg-gray-950/80 border border-gray-800 rounded-lg py-1.5 pl-8 pr-3 text-sm text-white placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-pink-500">
+                                                                                                                                                                                                                                                                                            </div>
+                                                                                                                                                                                                                                                                                            <p class="text-[10px] text-gray-500 mt-1.5 leading-relaxed">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            <i class="fa-regular fa-compass text-[9px] text-pink-400/50 mr-1"></i>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            Open <a href="https://chub.ai" target="_blank" class="text-pink-400/70 hover:text-pink-400 underline underline-offset-2">chub.ai</a>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            <span class="text-gray-700">→</span> press <kbd class="px-1.5 py-0.5 bg-gray-800/80 rounded text-[9px] text-gray-400 font-mono border border-gray-700/50">F12</kbd>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            <span class="text-gray-700">→</span> Network tab
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            <span class="text-gray-700">→</span> Fetch/XHR <span class="text-gray-600 italic">(reload if empty)</span>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <span class="text-gray-700">→</span> look for entry called <code class="text-gray-300 bg-gray-800/60 px-1.5 rounded text-[9px] font-medium">fetch</code> & click it
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <span class="text-gray-700">→</span> look for <code class="text-pink-300/80 bg-pink-900/20 px-1 rounded text-[9px] font-medium">Ch-Api-Key</code>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            <span class="text-gray-700">→</span> copy it
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            <span class="text-gray-600 ml-1">— Chrome steps; other browsers similar</span>
+                                                                                                                                                                                                                                                                                            </p>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                        <div class="flex items-center pb-1">
+                                                                                            <span class="text-[10px] text-gray-600"><i class="fa-regular fa-circle-question mr-1"></i> Token never stored — sent per-request</span>
+                                                                                        </div>
+                                                                                    </div>
+                                                    </div>
 
         <!-- Showcase Banner -->
         <div class="showcase-wrap" id="showcase-wrap">
@@ -923,7 +940,10 @@ HTML_TEMPLATE = """
         async function loadShowcase() {
             try {
                 const nsfl = document.getElementById('nsfl-checkbox').checked;
-                const r = await fetch('/api/showcase?nsfl=' + nsfl);
+                const token = document.getElementById('token-input').value;
+                let url = '/api/showcase?nsfl=' + nsfl;
+                if (token) url += '&token=' + encodeURIComponent(token);
+                const r = await fetch(url);
                 scData = await r.json();
                 if (!scData.length) return;
                 buildShowcase();
@@ -1121,6 +1141,7 @@ function searchShowcaseTopic() {
                     document.getElementById('min-chats').value = '10';
                     document.getElementById('min-msgs').value = '50';
                     document.getElementById('days-input').value = '';
+                    document.getElementById('token-input').value = '';
                     document.getElementById('nsfw-checkbox').checked = true;
                         document.getElementById('nsfl-checkbox').checked = true;
                                     document.getElementById('topics-input').value = '';
@@ -1149,7 +1170,8 @@ function searchShowcaseTopic() {
                                     min_chats:document.getElementById('min-chats').value,
                                     min_msgs:document.getElementById('min-msgs').value,
                                     max_days_ago:document.getElementById('days-input').value,
-                                                        nsfw:document.getElementById('nsfw-checkbox').checked,
+                                                                        token:document.getElementById('token-input').value,
+                                                                                            nsfw:document.getElementById('nsfw-checkbox').checked,
                                                                             nsfl:document.getElementById('nsfl-checkbox').checked,
                                                                                                 topics:document.getElementById('topics-input').value,
                                                                                                 inclusive_or:document.getElementById('or-checkbox').checked,
@@ -1201,8 +1223,9 @@ def home():
 def showcase_api():
     """Return pre-scored top cards for each showcase topic. Cached for 24h."""
     nsfl = request.args.get('nsfl', 'true') == 'true'
+    token = request.args.get('token', '').strip()[:500]
     try:
-        data = get_showcase_data(nsfl)
+        data = get_showcase_data(nsfl, token)
         return jsonify(data)
     except Exception as e:
         return jsonify([])
@@ -1295,16 +1318,15 @@ def query_api():
     inclusive_or = request.args.get('inclusive_or', 'false') == 'true'
     try: max_days_ago = max(0, min(int(request.args.get('max_days_ago', '0') or 0), 3650))
     except (ValueError, TypeError): max_days_ago = 0
+    token = request.args.get('token', '').strip()[:500]
 
-    cache_key = (query.lower().strip(), sort_strategy, min_favs, min_chats, min_msgs, nsfw, nsfl, topics_str, inclusive_or, max_days_ago)
+    cache_key = (query.lower().strip(), sort_strategy, min_favs, min_chats, min_msgs, nsfw, nsfl, topics_str, inclusive_or, max_days_ago, token)
     now = time.time()
 
     if cache_key in _search_cache and (now - _search_cache[cache_key]['ts']) < SEARCH_CACHE_TTL:
         return jsonify(_search_cache[cache_key]['data'])
 
     try:
-        headers = get_headers()
-
         card_map = {}
         total_raw = 0
 
@@ -1315,7 +1337,7 @@ def query_api():
 
         with ThreadPoolExecutor(max_workers=18) as executor:
             futures = {
-                            executor.submit(fetch_chub_page, query, pg, sort_by, nsfw, nsfl, topics_str, inclusive_or, headers, max_days_ago): (sort_by, pg)
+                            executor.submit(fetch_chub_page, query, pg, sort_by, nsfw, nsfl, topics_str, inclusive_or, max_days_ago, token): (sort_by, pg)
                 for sort_by, pg in jobs
             }
             for future in as_completed(futures):
